@@ -6,3 +6,8 @@ heeeellooooooo, although ye public hai but ik ki abhi koi active nahi rehne vala
 yuppp, there was a spelling mistale too, also i got an idea aise toh mai ek personal diary bhi bana sakti hun!!!!
 
 woahhhh, wooowwww, what an idea!! seriously yaar
+
+
+it would be good, uss repo ko fir private kar dungi, and log sochenge ki kahan se commits aa rahe hai roz roz, hehehe 
+
+but honestly, and seriously ye maine isliye nahi banai, iss repo ka main objective hai ki i can make an issue tracker gsoc ke liye 
