@@ -72,7 +72,7 @@ export async function deduplicateFindings(
     };
   }
 
-  const reviewedFindings = findings.map((finding, findingIndex) => {
+  const reviewedFindings: Finding[] = findings.map((finding, findingIndex) => {
     const rankedIssues = issues
       .map((issue, issueIndex) => ({
         issue,
