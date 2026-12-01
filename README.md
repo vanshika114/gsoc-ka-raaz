@@ -11,3 +11,5 @@ woahhhh, wooowwww, what an idea!! seriously yaar
 it would be good, uss repo ko fir private kar dungi, and log sochenge ki kahan se commits aa rahe hai roz roz, hehehe 
 
 but honestly, and seriously ye maine isliye nahi banai, iss repo ka main objective hai ki i can make an issue tracker gsoc ke liye 
+
+but wouldnt it be unethical? patani, but try karke dekhte hai agar ban gaya toh ban gaya, aur nahi bana toh kya, commits toh mil gaye 
