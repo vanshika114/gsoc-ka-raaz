@@ -124,6 +124,7 @@ export async function deduplicateFindings(
   });
 
   const warnings: string[] = [];
+  let uncheckedCount = 0;
   for (let start = 0; start < pendingLabels.length; start += MAX_LABEL_BATCH_SIZE) {
     const batch = pendingLabels.slice(start, start + MAX_LABEL_BATCH_SIZE);
     try {
@@ -142,10 +143,14 @@ export async function deduplicateFindings(
           status: "unchecked",
         };
       }
-      warnings.push(
-        `Deduplication could not be completed for ${batch.length} finding${batch.length === 1 ? "" : "s"}; they are marked unchecked.`,
-      );
+      uncheckedCount += batch.length;
     }
+  }
+
+  if (uncheckedCount > 0) {
+    warnings.push(
+      `Deduplication could not be completed for ${uncheckedCount} finding${uncheckedCount === 1 ? "" : "s"}; they are marked unchecked.`,
+    );
   }
 
   return { findings: reviewedFindings, warnings };
