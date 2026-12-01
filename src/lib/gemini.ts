@@ -112,7 +112,10 @@ export async function scanChunk(chunk: FileChunk): Promise<Finding[]> {
   throw new Error("Gemini scan failed unexpectedly.");
 }
 
-export async function embedTexts(texts: string[]): Promise<number[][]> {
+export async function embedTexts(
+  texts: string[],
+  taskType: "RETRIEVAL_QUERY" | "RETRIEVAL_DOCUMENT" = "RETRIEVAL_DOCUMENT",
+): Promise<number[][]> {
   const embeddings: number[][] = [];
   for (let start = 0; start < texts.length; start += 100) {
     const batch = texts.slice(start, start + 100);
@@ -125,7 +128,7 @@ export async function embedTexts(texts: string[]): Promise<number[][]> {
           requests: batch.map((text) => ({
             model: "models/gemini-embedding-001",
             content: { parts: [{ text }] },
-            taskType: "RETRIEVAL_DOCUMENT",
+            taskType,
             outputDimensionality: 768,
           })),
         }),

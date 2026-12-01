@@ -49,6 +49,7 @@ export async function deduplicateFindings(
         (finding) =>
           `${finding.title}\n${finding.description}\n${finding.file}\n${finding.suggested_fix}`,
       ),
+      "RETRIEVAL_QUERY",
     ),
     embedTexts(
       issues.map((issue) => `${issue.title}\n${issue.body.slice(0, 6_000)}`),
