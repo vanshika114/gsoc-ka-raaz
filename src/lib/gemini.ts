@@ -90,6 +90,49 @@ function retryDelayFromHeader(value: string | null): number | undefined {
   return Number.isNaN(date) ? undefined : Math.max(0, (date - Date.now()) / 1_000);
 }
 
+function modelNameFromUrl(url: string): string {
+  const encodedName = url.match(/\/models\/([^/:?]+)/)?.[1];
+  if (!encodedName) return "unknown";
+  try {
+    return decodeURIComponent(encodedName);
+  } catch {
+    return encodedName;
+  }
+}
+
+async function geminiResponseError(
+  response: Response,
+  url: string,
+): Promise<Error> {
+  const body = await response.text().catch(() => "");
+  let message = body.trim();
+  try {
+    const payload = JSON.parse(body) as {
+      error?: { message?: unknown };
+    };
+    if (typeof payload.error?.message === "string") {
+      message = payload.error.message;
+    }
+  } catch {
+    // Keep the response body as the diagnostic when it is not JSON.
+  }
+  const key = process.env.GEMINI_API_KEY;
+  if (key) {
+    message = message
+      .split(key)
+      .join("[redacted]")
+      .split(encodeURIComponent(key))
+      .join("[redacted]");
+  }
+  const detail = (message || response.statusText || "No response details").slice(
+    0,
+    1_000,
+  );
+  return new Error(
+    `Gemini request for model "${modelNameFromUrl(url)}" failed (${response.status} ${response.statusText}): ${detail}`,
+  );
+}
+
 async function geminiRequest(
   url: string,
   init: RequestInit,
@@ -101,6 +144,9 @@ async function geminiRequest(
       await waitForGeminiGap();
       const response = await fetch(url, init);
       if (response.status !== 429 && response.status !== 503) {
+        if (!response.ok) {
+          throw await geminiResponseError(response, url);
+        }
         return response;
       }
       const payload: unknown = await response
@@ -108,9 +154,7 @@ async function geminiRequest(
         .json()
         .catch(() => undefined);
       if (attempt === MAX_GEMINI_ATTEMPTS - 1) {
-        throw new Error(
-          `Gemini API remained rate limited after ${MAX_GEMINI_ATTEMPTS} attempts.`,
-        );
+        throw await geminiResponseError(response, url);
       }
       const delaySeconds =
         retryDelayFromHeader(response.headers.get("retry-after")) ??
@@ -182,7 +226,8 @@ async function generateText(
   prompt: string,
   onRetry?: GeminiRetryHandler,
 ): Promise<string> {
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash-lite";
+  const model = (process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash-lite")
+    .replace(/^models\//, "");
   const response = await geminiRequest(
     `${API_ROOT}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey())}`,
     {

@@ -39,6 +39,9 @@ Tailwind CSS, the GitHub REST API, and Gemini.
 4. Start the development server with `npm run dev`, then open
    `http://localhost:3000`.
 
+To verify that the configured generation and embedding models are listed for
+the API key, run `npm run check:gemini-models`.
+
 The scan endpoint streams progress using server-sent events. It excludes
 binary files, common lockfiles, generated directories, and files over 100 KB.
 Results are kept in the current browser session and are not persisted by the
