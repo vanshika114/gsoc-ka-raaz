@@ -33,7 +33,8 @@ Tailwind CSS, the GitHub REST API, and Gemini.
 
 1. Copy `.env.example` to `.env.local`.
 2. Set `GITHUB_TOKEN` to a GitHub token that can read the repository and
-   `GEMINI_API_KEY` to a Gemini API key.
+   `GEMINI_API_KEY` to a Gemini API key. `GEMINI_MODEL` is optional and
+   defaults to `gemini-2.5-flash-lite`.
 3. Install dependencies with `npm install`.
 4. Start the development server with `npm run dev`, then open
    `http://localhost:3000`.

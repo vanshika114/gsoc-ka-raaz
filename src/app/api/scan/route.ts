@@ -60,6 +60,13 @@ export async function POST(request: NextRequest) {
     start(controller) {
       void (async () => {
         try {
+          const reportGeminiRetry = (seconds: number) => {
+            const delay = Number.isInteger(seconds) ? seconds : seconds.toFixed(1);
+            event(controller, {
+              type: "progress",
+              message: `Rate limited, retrying in ${delay}s...`,
+            });
+          };
           event(controller, { type: "progress", message: "Fetching repository files…" });
           const files = await fetchRepositoryFiles(repository.owner, repository.repo);
           if (files.length === 0) {
@@ -75,16 +82,21 @@ export async function POST(request: NextRequest) {
               type: "progress",
               message: `Scanning chunk ${index + 1}/${chunks.length} · ${chunks[index].directory}`,
             });
-            findings.push(...(await scanChunk(chunks[index])));
+            findings.push(...(await scanChunk(chunks[index], reportGeminiRetry)));
           }
 
           event(controller, { type: "progress", message: "Deduplicating findings…" });
-          const reviewedFindings = await deduplicateFindings(findings, issues);
+          const dedupeResult = await deduplicateFindings(
+            findings,
+            issues,
+            reportGeminiRetry,
+          );
           event(controller, {
             type: "complete",
-            findings: reviewedFindings,
+            findings: dedupeResult.findings,
             repo: `${repository.owner}/${repository.repo}`,
             scannedFiles: files.length,
+            warnings: dedupeResult.warnings,
           });
         } catch (error) {
           event(controller, {

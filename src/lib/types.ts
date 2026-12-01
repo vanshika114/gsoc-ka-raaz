@@ -1,5 +1,5 @@
 export type Severity = "critical" | "high" | "medium" | "low" | "info";
-export type FindingStatus = "new" | "duplicate" | "related";
+export type FindingStatus = "new" | "duplicate" | "related" | "unchecked";
 
 export interface Finding {
   title: string;
@@ -30,4 +30,5 @@ export interface ScanProgress {
   findings?: Finding[];
   repo?: string;
   scannedFiles?: number;
+  warnings?: string[];
 }

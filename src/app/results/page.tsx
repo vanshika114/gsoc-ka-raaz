@@ -10,6 +10,7 @@ interface ScanResult {
   findings: Finding[];
   repo: string;
   scannedFiles: number;
+  warnings?: string[];
 }
 
 const severityStyles: Record<Severity, string> = {
@@ -90,6 +91,9 @@ export default function ResultsPage() {
   const newCount = result.findings.filter(
     (finding) => finding.status === "new",
   ).length;
+  const uncheckedCount = result.findings.filter(
+    (finding) => finding.status === "unchecked",
+  ).length;
 
   return (
     <main className="min-h-screen bg-[#f7f8f5] text-[#172820]">
@@ -120,11 +124,12 @@ export default function ResultsPage() {
           </a>
         </div>
 
-        <div className="mt-8 grid gap-3 sm:grid-cols-3">
+        <div className="mt-8 grid gap-3 sm:grid-cols-4">
           {[
             { label: "Findings", value: result.findings.length, color: "text-[#183d2e]" },
             { label: "New issues", value: newCount, color: "text-[#9a6a23]" },
             { label: "Duplicates", value: duplicateCount, color: "text-[#64829a]" },
+            { label: "Unchecked", value: uncheckedCount, color: "text-[#9b5b28]" },
           ].map((item) => (
             <div key={item.label} className="rounded-2xl border border-[#e2e8e0] bg-white p-5">
               <p className="text-sm text-[#7b887e]">{item.label}</p>
@@ -132,6 +137,15 @@ export default function ResultsPage() {
             </div>
           ))}
         </div>
+
+        {result.warnings && result.warnings.length > 0 && (
+          <div role="status" className="mt-5 rounded-xl border border-[#f1d8a8] bg-[#fff9e9] px-4 py-3 text-sm text-[#795b25]">
+            <p className="font-semibold">Some findings could not be checked against existing issues.</p>
+            <ul className="mt-1 list-inside list-disc text-xs leading-5">
+              {result.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+            </ul>
+          </div>
+        )}
 
         <section className="mt-8 overflow-hidden rounded-2xl border border-[#e2e8e0] bg-white">
           <div className="flex flex-col gap-4 border-b border-[#edf0eb] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
@@ -195,8 +209,8 @@ export default function ResultsPage() {
                         <code className="break-all font-mono text-xs text-[#586b5e]">{finding.file}</code>
                       </td>
                       <td className="whitespace-nowrap px-4 py-5">
-                        <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${finding.status === "duplicate" ? "text-[#64829a]" : finding.status === "related" ? "text-[#967226]" : "text-[#54805e]"}`}>
-                          <span className={`size-1.5 rounded-full ${finding.status === "duplicate" ? "bg-[#7e9bad]" : finding.status === "related" ? "bg-[#c6a14c]" : "bg-[#70a47a]"}`} />
+                        <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${finding.status === "duplicate" ? "text-[#64829a]" : finding.status === "related" ? "text-[#967226]" : finding.status === "unchecked" ? "text-[#9b5b28]" : "text-[#54805e]"}`}>
+                          <span className={`size-1.5 rounded-full ${finding.status === "duplicate" ? "bg-[#7e9bad]" : finding.status === "related" ? "bg-[#c6a14c]" : finding.status === "unchecked" ? "bg-[#c6813a]" : "bg-[#70a47a]"}`} />
                           {finding.status ?? "new"}
                         </span>
                         {finding.issue_number && (

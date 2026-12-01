@@ -1,5 +1,18 @@
-import { embedTexts, labelFinding } from "@/lib/gemini";
+import {
+  embedTexts,
+  labelFindingsBatch,
+  type GeminiRetryHandler,
+} from "@/lib/gemini";
 import type { ExistingIssue, Finding } from "@/lib/types";
+
+const MIN_CANDIDATE_SIMILARITY = 0.6;
+const AUTO_DUPLICATE_SIMILARITY = 0.92;
+const MAX_LABEL_BATCH_SIZE = 20;
+
+export interface DedupeResult {
+  findings: Finding[];
+  warnings: string[];
+}
 
 function cosineSimilarity(left: number[], right: number[]): number {
   if (left.length !== right.length) {
@@ -18,49 +31,85 @@ function cosineSimilarity(left: number[], right: number[]): number {
     : dot / (Math.sqrt(leftNorm) * Math.sqrt(rightNorm));
 }
 
-async function mapConcurrent<T, R>(
-  values: T[],
-  concurrency: number,
-  mapper: (value: T, index: number) => Promise<R>,
-): Promise<R[]> {
-  const results = new Array<R>(values.length);
-  let nextIndex = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(concurrency, values.length) }, async () => {
-      while (nextIndex < values.length) {
-        const index = nextIndex++;
-        results[index] = await mapper(values[index], index);
-      }
-    }),
-  );
-  return results;
-}
-
 export async function deduplicateFindings(
   findings: Finding[],
   issues: ExistingIssue[],
-): Promise<Finding[]> {
+  onRetry?: GeminiRetryHandler,
+): Promise<DedupeResult> {
   if (findings.length === 0) {
-    return findings;
+    return { findings, warnings: [] };
   }
-  const [findingEmbeddings, issueEmbeddings] = await Promise.all([
-    embedTexts(
-      findings.map(
-        (finding) =>
-          `${finding.title}\n${finding.description}\n${finding.file}\n${finding.suggested_fix}`,
+  if (issues.length === 0) {
+    return {
+      findings: findings.map((finding) => ({ ...finding, status: "new" })),
+      warnings: [],
+    };
+  }
+  let findingEmbeddings: number[][];
+  let issueEmbeddings: number[][];
+  try {
+    [findingEmbeddings, issueEmbeddings] = await Promise.all([
+      embedTexts(
+        findings.map(
+          (finding) =>
+            `${finding.title}\n${finding.description}\n${finding.file}\n${finding.suggested_fix}`,
+        ),
+        "RETRIEVAL_QUERY",
+        onRetry,
       ),
-      "RETRIEVAL_QUERY",
-    ),
-    embedTexts(
-      issues.map((issue) => `${issue.title}\n${issue.body.slice(0, 6_000)}`),
-    ),
-  ]);
-  return mapConcurrent(findings, 3, async (finding, index) => {
+      embedTexts(
+        issues.map((issue) => `${issue.title}\n${issue.body.slice(0, 6_000)}`),
+        "RETRIEVAL_DOCUMENT",
+        onRetry,
+      ),
+    ]);
+  } catch {
+    return {
+      findings: findings.map((finding) => ({ ...finding, status: "unchecked" })),
+      warnings: [
+        "Issue deduplication could not be completed; findings are marked unchecked.",
+      ],
+    };
+  }
+
+  const reviewedFindings = findings.map((finding, findingIndex) => {
+    const rankedIssues = issues
+      .map((issue, issueIndex) => ({
+        issue,
+        similarity: cosineSimilarity(
+          findingEmbeddings[findingIndex],
+          issueEmbeddings[issueIndex],
+        ),
+      }))
+      .sort((left, right) => right.similarity - left.similarity)
+      .slice(0, 3)
+      .map(({ issue, similarity }) => ({
+        number: issue.number,
+        title: issue.title,
+        body: issue.body.slice(0, 2_000),
+        similarity,
+      }));
+    const bestMatch = rankedIssues[0];
+    if (!bestMatch || bestMatch.similarity < MIN_CANDIDATE_SIMILARITY) {
+      return { ...finding, status: "new" as const };
+    }
+    if (bestMatch.similarity > AUTO_DUPLICATE_SIMILARITY) {
+      return {
+        ...finding,
+        status: "duplicate" as const,
+        issue_number: bestMatch.number,
+      };
+    }
+    return { ...finding, status: undefined };
+  });
+
+  const pendingLabels = reviewedFindings.flatMap((finding, finding_index) => {
+    if (finding.status) return [];
     const candidates = issues
       .map((issue, issueIndex) => ({
         issue,
         similarity: cosineSimilarity(
-          findingEmbeddings[index],
+          findingEmbeddings[finding_index],
           issueEmbeddings[issueIndex],
         ),
       }))
@@ -71,7 +120,33 @@ export async function deduplicateFindings(
         title: issue.title,
         body: issue.body.slice(0, 2_000),
       }));
-    const label = await labelFinding(finding, candidates);
-    return { ...finding, ...label };
+    return [{ finding_index, finding, candidates }];
   });
+
+  const warnings: string[] = [];
+  for (let start = 0; start < pendingLabels.length; start += MAX_LABEL_BATCH_SIZE) {
+    const batch = pendingLabels.slice(start, start + MAX_LABEL_BATCH_SIZE);
+    try {
+      const labels = await labelFindingsBatch(batch, onRetry);
+      for (const label of labels) {
+        reviewedFindings[label.finding_index] = {
+          ...reviewedFindings[label.finding_index],
+          status: label.status,
+          issue_number: label.issue_number,
+        };
+      }
+    } catch {
+      for (const item of batch) {
+        reviewedFindings[item.finding_index] = {
+          ...reviewedFindings[item.finding_index],
+          status: "unchecked",
+        };
+      }
+      warnings.push(
+        `Deduplication could not be completed for ${batch.length} finding${batch.length === 1 ? "" : "s"}; they are marked unchecked.`,
+      );
+    }
+  }
+
+  return { findings: reviewedFindings, warnings };
 }
